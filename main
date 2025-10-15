@@ -1,0 +1,90 @@
+go atlas
+
+#-------------------------
+# 파라미터 정의
+#-------------------------
+set hgate = 0.2
+set lgate = 0.1
+set tox = 0.03
+set nsub = 1e17
+set xl = 0.1
+set bthick = 0.03
+
+# 계산용 보조 변수
+set xend = $xl + $lgate + $xl
+set y_oxide_top = $hgate + $tox
+set y_silicon_top = $y_oxide_top + $bthick
+
+#-------------------------
+# 메쉬 설정
+#-------------------------
+mesh space.mult=1.0
+
+x.mesh loc=0 spac=0.05
+x.mesh loc=$xl spac=0.005
+x.mesh loc=$xl+$lgate spac=0.005
+x.mesh loc=$xend spac=0.05
+
+y.mesh loc=0 spac=0.05
+y.mesh loc=$hgate spac=0.005
+y.mesh loc=$y_oxide_top spac=0.005
+y.mesh loc=$y_silicon_top spac=0.01
+y.mesh loc=$y_silicon_top+0.2 spac=0.05
+
+#-------------------------
+# 영역 정의
+#-------------------------
+region num=1 material=air         x.min=0 x.max=$xend y.min=0 y.max=$y_silicon_top+0.2
+region num=2 material=polysilicon x.min=$xl x.max=$xl+$lgate y.min=0 y.max=$hgate
+region num=3 material=oxide       x.min=$xl x.max=$xl+$lgate y.min=$hgate y.max=$y_oxide_top
+region num=4 material=silicon     x.min=0 x.max=$xend y.min=$y_oxide_top y.max=$y_silicon_top
+region num=5 material=silicon     x.min=0 x.max=$xl y.min=$y_oxide_top y.max=$y_silicon_top
+region num=6 material=silicon     x.min=$xl+$lgate x.max=$xend y.min=$y_oxide_top y.max=$y_silicon_top
+
+#-------------------------
+# 전극 정의 (면적 포함)
+#-------------------------
+electrode name=gate  x.min=$xl x.max=$xl+$lgate y.min=0 y.max=$hgate
+electrode name=source x.min=0 x.max=$xl y.min=$y_oxide_top y.max=$y_oxide_top+0.001
+electrode name=drain  x.min=$xl+$lgate x.max=$xend y.min=$y_oxide_top y.max=$y_oxide_top+0.001
+
+#-------------------------
+# 도핑 설정
+#-------------------------
+doping region=2 n.type conc=1e20 uniform
+doping region=4 p.type conc=$nsub uniform
+doping region=5 n.type conc=1e18 uniform
+doping region=6 n.type conc=1e18 uniform
+
+#-------------------------
+# 모델 및 초기화
+#-------------------------
+models mos print
+method newton
+output con.band val.band qfn qfp
+
+solve init
+save outfile=nmos.str
+
+#-------------------------
+# 바이어스 및 시뮬레이션
+#-------------------------
+solve vdrain=0.10
+
+log outfile=nmos.log
+solve vgate=-0.5 vstep=0.1 vfinal=3.0 name=gate
+
+tonyplot nmos.log
+
+tonyplot nmos.str
+
+log off
+
+#-------------------------
+# 특성 추출
+#-------------------------
+extract init infile="nmos.log"
+extract name="vth" x.val from curve(v."gate",abs(i."drain")) where y.val=1e-7
+extract name="ss_ss" = 1.0/slope(maxslope(curve(abs(v."gate"), log10(abs(i."drain")))))
+
+quit
